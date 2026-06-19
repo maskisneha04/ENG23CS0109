@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import {
   Alert,
   Badge,
@@ -15,20 +15,55 @@ import { NotificationCard } from "../components/NotificationCard";
 import { NotificationFilter } from "../components/NotificationFilter";
 import { useNotifications } from "../hooks/useNotifications";
 
+const typeOrder = {
+  Placement: 3,
+  Result: 2,
+  Event: 1,
+};
+
+const pageSize = 10;
+
 export function NotificationsPage() {
-  const [filter, setFilter] = useState();
-  const [page, setPage] = useState("1");
+  const [filter, setFilter] = useState("All");
+  const [page, setPage] = useState(1);
+  const { notifications, loading, error } = useNotifications();
 
-  const { notifications, totalPages, loading, error } = useNotifications();
+  const sortedNotifications = useMemo(() => {
+    return [...notifications].sort((a, b) => {
+      const weightA = typeOrder[a.Type] ?? 0;
+      const weightB = typeOrder[b.Type] ?? 0;
+      if (weightB !== weightA) {
+        return weightB - weightA;
+      }
+      return new Date(b.Timestamp) - new Date(a.Timestamp);
+    });
+  }, [notifications]);
 
-  const unreadCount = 2;
+  const filteredNotifications = useMemo(() => {
+    if (!filter || filter === "All") {
+      return sortedNotifications;
+    }
+    return sortedNotifications.filter((notification) => notification.Type === filter);
+  }, [filter, sortedNotifications]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredNotifications.length / pageSize));
+  const currentNotifications = filteredNotifications.slice(
+    (page - 1) * pageSize,
+    page * pageSize
+  );
+  const unreadCount = filteredNotifications.length;
 
   const handleFilterChange = (newFilter) => {
+    if (!newFilter) {
+      return;
+    }
 
+    setFilter(newFilter);
+    setPage(1);
   };
 
   const handlePageChange = (_, newPage) => {
-
+    setPage(newPage);
   };
 
   return (
@@ -48,7 +83,7 @@ export function NotificationsPage() {
         <NotificationFilter value={filter} onChange={handleFilterChange} />
       </Box>
 
-      {true && (
+      {loading && (
         <Box display="flex" justifyContent="center" py={6}>
           <CircularProgress />
         </Box>
@@ -58,19 +93,19 @@ export function NotificationsPage() {
         <Alert severity="error">Failed to load notifications: {error}</Alert>
       )}
 
-      {loading && !error && notifications.length == "0" && (
-        <Alert severity="info">Something message</Alert>
+      {!loading && !error && currentNotifications.length === 0 && (
+        <Alert severity="info">No notifications match the selected filter.</Alert>
       )}
 
-      {loading && !error && notifications.length > 0 && (
+      {!loading && !error && currentNotifications.length > 0 && (
         <Stack spacing={1.5}>
-          {notifications.map((n) => (
-            <></>
+          {currentNotifications.map((notification) => (
+            <NotificationCard key={notification.ID} notification={notification} />
           ))}
         </Stack>
       )}
 
-      {!loading && (
+      {!loading && !error && totalPages > 1 && (
         <Box display="flex" justifyContent="center" mt={4}>
           <Pagination
             count={totalPages}
